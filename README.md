@@ -13,9 +13,13 @@ This project builds against **CraftBukkit 1.7.3 (build 1060)** using a local sys
 
 **WARNING: YOU NEED CB-1060 NOT OTHER VERSIONS**
 
-## Build & Compilation
+## Compilation
 
 This project is built and compiled using **Apache Maven 3** (`mvn clean package`).
 
 - The `pom.xml` uses standard Maven 3 conventions (`modelVersion 4.0.0`) along with configured compiler source/target versions and build plugins.
 - Local compile-time dependencies (such as `libs/craftbukkit.jar`) are resolved during compilation and packaged into the output JAR inside `target/`.
+
+# Usage
+`/mapping <mapName>` for putting map name and adding the player spawnpoints
+`/duel <player>` for dueling
