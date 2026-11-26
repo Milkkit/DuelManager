@@ -2,6 +2,7 @@
 A Duel Plugin for Minecraft b1.7.3 (CB-1060).
 
 Bugs/Suggestions: [Discord](discord.gg/kt3Ap6gSU3)
+
 Releases: [Github](https://github.com/Milkkit/DuelManager/releases/tag/1.0)
 
 ## Dependencies (`libs/`)
@@ -22,4 +23,4 @@ This project is built and compiled using **Apache Maven 3** (`mvn clean package`
 
 # Usage
 `/mapping <mapName>` for putting map name and adding the player spawnpoints
-`/duel <player>` for dueling
+`/duel <player>` for dueling other players.
