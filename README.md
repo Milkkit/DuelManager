@@ -5,8 +5,6 @@ Bugs/Suggestions: [Discord](discord.gg/kt3Ap6gSU3)
 
 Releases: [Github](https://github.com/Milkkit/DuelManager/releases/tag/1.0)
 
-**I will add request system to it**
-
 ## Dependencies (`libs/`)
 
 This project builds against **CraftBukkit 1.7.3 (build 1060)** using a local system dependency (`libs/craftbukkit.jar`).
@@ -25,4 +23,5 @@ This project is built and compiled using **Apache Maven 3** (`mvn clean package`
 
 # Usage
 `/mapping <mapName>` for putting map name and adding the player spawnpoints
+
 `/duel <player>` for dueling other players.
