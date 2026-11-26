@@ -1,10 +1,10 @@
 name: DuelManager
 main: org.milkkit.DuelManager
-version: 1.0
+version: 1.0.0
 commands:
-  duel:
-    description: Duel requesting for players
-    usage: /duel
   mapping:
-    description: add maps for duelling
-    usage: /mapping
+    description: Sets spawn points for a duel map.
+    usage: /mapping <mapName>
+  duel:
+    description: Sends, accepts, or refuses a duel request.
+    usage: /duel <player|accept|refuse>

@@ -26,6 +26,8 @@ import org.bukkit.util.config.Configuration;
 // ---- [Iwahu] Start
 public class DuelManager extends JavaPlugin {
 
+    private static final long REQUEST_TIMEOUT_MS = 30000L; // 30 seconds
+
     private final Logger log = Logger.getLogger("Minecraft");
     private final Random random = new Random();
     private Configuration mapsConfig;
@@ -34,10 +36,15 @@ public class DuelManager extends JavaPlugin {
     private final Map<String, String> activeMapName = new HashMap<String, String>();
     private final Map<String, Location> firstPositions = new HashMap<String, Location>();
 
-    // Tracks busy maps, active players, and active duel sessions
+    // Stores pending duel requests: key = target player name, value = sender player name
+    private final Map<String, String> pendingDuelRequests = new HashMap<String, String>();
+    private final Map<String, Long> duelRequestTimes = new HashMap<String, Long>();
+
+    // Tracks busy maps, active players, active duel sessions, and pre-duel inventories
     private final Set<String> busyMaps = new HashSet<String>();
     private final Set<String> activeDuelPlayers = new HashSet<String>();
     private final Map<String, DuelSession> activeSessions = new HashMap<String, DuelSession>();
+    private final Map<String, PlayerInventorySnapshot> savedInventories = new HashMap<String, PlayerInventorySnapshot>();
 
     @Override
     public void onEnable() {
@@ -64,6 +71,9 @@ public class DuelManager extends JavaPlugin {
         if (mapsConfig != null) {
             mapsConfig.save();
         }
+        pendingDuelRequests.clear();
+        duelRequestTimes.clear();
+        savedInventories.clear();
         log.info("[DuelManager] Disabled!");
     }
 
@@ -102,65 +112,161 @@ public class DuelManager extends JavaPlugin {
                 return true;
             }
 
-            Player player1 = (Player) sender;
+            Player player = (Player) sender;
             if (args.length < 1) {
-                player1.sendMessage(ChatColor.RED + "Usage: /duel <player>");
+                player.sendMessage(ChatColor.RED + "Usage: /duel <player|accept|refuse>");
                 return true;
             }
 
-            Player player2 = getServer().getPlayer(args[0]);
-            if (player2 == null || !player2.isOnline()) {
-                player1.sendMessage(ChatColor.RED + "Target player was not found or is offline.");
+            if (args[0].equalsIgnoreCase("accept")) {
+                handleDuelAccept(player);
                 return true;
             }
 
-            if (player1.getName().equalsIgnoreCase(player2.getName())) {
-                player1.sendMessage(ChatColor.RED + "You cannot start a duel with yourself.");
+            if (args[0].equalsIgnoreCase("refuse") || args[0].equalsIgnoreCase("deny")) {
+                handleDuelRefuse(player);
                 return true;
             }
 
-            if (activeDuelPlayers.contains(player1.getName()) || activeDuelPlayers.contains(player2.getName())) {
-                player1.sendMessage(ChatColor.RED + "One of the players is already in a duel.");
+            Player target = getServer().getPlayer(args[0]);
+            if (target == null || !target.isOnline()) {
+                player.sendMessage(ChatColor.RED + "Target player was not found or is offline.");
                 return true;
             }
 
-            String selectedMap = findRandomAvailableMap();
-            if (selectedMap == null) {
-                player1.sendMessage(ChatColor.RED + "No free duel map available right now! Create one with /mapping first.");
+            if (player.getName().equalsIgnoreCase(target.getName())) {
+                player.sendMessage(ChatColor.RED + "You cannot send a duel request to yourself.");
                 return true;
             }
 
-            Location loc1 = getSpawnLocation(selectedMap, false);
-            Location loc2 = getSpawnLocation(selectedMap, true);
-            if (loc1 == null || loc2 == null) {
-                player1.sendMessage(ChatColor.RED + "The map's world is not loaded or coordinates are missing.");
+            if (activeDuelPlayers.contains(player.getName()) || activeDuelPlayers.contains(target.getName())) {
+                player.sendMessage(ChatColor.RED + "One of the players is already in a duel.");
                 return true;
             }
 
-            // Save pre-duel locations before teleporting into the arena
-            Location prevLoc1 = player1.getLocation().clone();
-            Location prevLoc2 = player2.getLocation().clone();
+            String existingSender = getValidPendingSender(target.getName());
+            if (existingSender != null) {
+                player.sendMessage(ChatColor.RED + target.getName() + " already has a pending duel request.");
+                return true;
+            }
 
-            DuelSession session = new DuelSession(selectedMap, player1.getName(), player2.getName(), prevLoc1, prevLoc2);
-            activeSessions.put(player1.getName(), session);
-            activeSessions.put(player2.getName(), session);
+            if (findRandomAvailableMap() == null) {
+                player.sendMessage(ChatColor.RED + "No free duel map available right now! Create one with /mapping first.");
+                return true;
+            }
 
-            busyMaps.add(selectedMap);
-            activeDuelPlayers.add(player1.getName());
-            activeDuelPlayers.add(player2.getName());
+            pendingDuelRequests.put(target.getName(), player.getName());
+            duelRequestTimes.put(target.getName(), System.currentTimeMillis());
 
-            player1.teleport(loc1);
-            player2.teleport(loc2);
-
-            giveDuelKit(player1, 27);
-            giveDuelKit(player2, 27);
-
-            player1.sendMessage(ChatColor.GREEN + "Duel started against " + player2.getName() + " on [" + selectedMap + "]!");
-            player2.sendMessage(ChatColor.GREEN + "Duel started against " + player1.getName() + " on [" + selectedMap + "]!");
+            player.sendMessage(ChatColor.GREEN + "Duel request sent to " + target.getName() + ".");
+            target.sendMessage(ChatColor.YELLOW + player.getName() + " sent you a duel request! Use "
+                    + ChatColor.GREEN + "/duel accept" + ChatColor.YELLOW + " or "
+                    + ChatColor.RED + "/duel refuse" + ChatColor.YELLOW + " within 30 seconds.");
             return true;
         }
 
         return false;
+    }
+
+    private void handleDuelAccept(Player target) {
+        String senderName = consumeValidPendingSender(target.getName());
+        if (senderName == null) {
+            target.sendMessage(ChatColor.RED + "You do not have any pending duel requests.");
+            return;
+        }
+
+        Player senderPlayer = getServer().getPlayer(senderName);
+        if (senderPlayer == null || !senderPlayer.isOnline()) {
+            target.sendMessage(ChatColor.RED + senderName + " is no longer online.");
+            return;
+        }
+
+        if (activeDuelPlayers.contains(senderPlayer.getName()) || activeDuelPlayers.contains(target.getName())) {
+            target.sendMessage(ChatColor.RED + "One of the players is already in a duel.");
+            senderPlayer.sendMessage(ChatColor.RED + "Duel could not start because one of you is already in a duel.");
+            return;
+        }
+
+        startDuel(senderPlayer, target);
+    }
+
+    private void handleDuelRefuse(Player target) {
+        String senderName = consumeValidPendingSender(target.getName());
+        if (senderName == null) {
+            target.sendMessage(ChatColor.RED + "You do not have any pending duel requests.");
+            return;
+        }
+
+        target.sendMessage(ChatColor.YELLOW + "You refused the duel request from " + senderName + ".");
+        Player senderPlayer = getServer().getPlayer(senderName);
+        if (senderPlayer != null && senderPlayer.isOnline()) {
+            senderPlayer.sendMessage(ChatColor.RED + target.getName() + " refused your duel request.");
+        }
+    }
+
+    private void startDuel(Player player1, Player player2) {
+        String selectedMap = findRandomAvailableMap();
+        if (selectedMap == null) {
+            player1.sendMessage(ChatColor.RED + "No free duel map available right now! Create one with /mapping first.");
+            player2.sendMessage(ChatColor.RED + "No free duel map available right now!");
+            return;
+        }
+
+        Location loc1 = getSpawnLocation(selectedMap, false);
+        Location loc2 = getSpawnLocation(selectedMap, true);
+        if (loc1 == null || loc2 == null) {
+            player1.sendMessage(ChatColor.RED + "The map's world is not loaded or coordinates are missing.");
+            player2.sendMessage(ChatColor.RED + "The map's world is not loaded or coordinates are missing.");
+            return;
+        }
+
+        // Save pre-duel locations and inventories before teleporting or giving kits
+        Location prevLoc1 = player1.getLocation().clone();
+        Location prevLoc2 = player2.getLocation().clone();
+        savedInventories.put(player1.getName(), new PlayerInventorySnapshot(player1));
+        savedInventories.put(player2.getName(), new PlayerInventorySnapshot(player2));
+
+        DuelSession session = new DuelSession(selectedMap, player1.getName(), player2.getName(), prevLoc1, prevLoc2);
+        activeSessions.put(player1.getName(), session);
+        activeSessions.put(player2.getName(), session);
+
+        busyMaps.add(selectedMap);
+        activeDuelPlayers.add(player1.getName());
+        activeDuelPlayers.add(player2.getName());
+
+        player1.teleport(loc1);
+        player2.teleport(loc2);
+
+        giveDuelKit(player1, 27);
+        giveDuelKit(player2, 27);
+
+        player1.sendMessage(ChatColor.GREEN + "Duel started against " + player2.getName() + " on [" + selectedMap + "]!");
+        player2.sendMessage(ChatColor.GREEN + "Duel started against " + player1.getName() + " on [" + selectedMap + "]!");
+    }
+
+    private String getValidPendingSender(String targetName) {
+        String senderName = pendingDuelRequests.get(targetName);
+        if (senderName == null) {
+            return null;
+        }
+
+        Long sentAt = duelRequestTimes.get(targetName);
+        if (sentAt != null && (System.currentTimeMillis() - sentAt) > REQUEST_TIMEOUT_MS) {
+            pendingDuelRequests.remove(targetName);
+            duelRequestTimes.remove(targetName);
+            return null;
+        }
+
+        return senderName;
+    }
+
+    private String consumeValidPendingSender(String targetName) {
+        String senderName = getValidPendingSender(targetName);
+        if (senderName != null) {
+            pendingDuelRequests.remove(targetName);
+            duelRequestTimes.remove(targetName);
+        }
+        return senderName;
     }
 
     public boolean isMapping(String playerName) {
@@ -199,8 +305,11 @@ public class DuelManager extends JavaPlugin {
     }
 
     public void handlePlayerQuit(String quittingPlayerName) {
+        clearPendingRequestsFor(quittingPlayerName);
+
         DuelSession session = activeSessions.get(quittingPlayerName);
         if (session == null) {
+            savedInventories.remove(quittingPlayerName);
             return;
         }
 
@@ -211,9 +320,14 @@ public class DuelManager extends JavaPlugin {
         activeSessions.remove(p1);
         activeSessions.remove(p2);
         releaseDuel(session.getMapName(), p1, p2);
+        savedInventories.remove(quittingPlayerName);
 
         Player remainingPlayer = getServer().getPlayer(otherPlayerName);
+        PlayerInventorySnapshot remainingSnapshot = savedInventories.remove(otherPlayerName);
         if (remainingPlayer != null && remainingPlayer.isOnline()) {
+            if (remainingSnapshot != null) {
+                remainingSnapshot.restore(remainingPlayer);
+            }
             Location returnLoc = session.getPreviousLocation(otherPlayerName);
             if (returnLoc != null && returnLoc.getWorld() != null) {
                 remainingPlayer.teleport(returnLoc);
@@ -225,6 +339,7 @@ public class DuelManager extends JavaPlugin {
     public void handlePlayerDeath(String deadPlayerName) {
         DuelSession session = activeSessions.get(deadPlayerName);
         if (session == null) {
+            savedInventories.remove(deadPlayerName);
             return;
         }
 
@@ -235,14 +350,35 @@ public class DuelManager extends JavaPlugin {
         activeSessions.remove(p1);
         activeSessions.remove(p2);
         releaseDuel(session.getMapName(), p1, p2);
+        savedInventories.remove(deadPlayerName);
 
         Player winner = getServer().getPlayer(winnerName);
+        PlayerInventorySnapshot winnerSnapshot = savedInventories.remove(winnerName);
         if (winner != null && winner.isOnline()) {
+            if (winnerSnapshot != null) {
+                winnerSnapshot.restore(winner);
+            }
             Location returnLoc = session.getPreviousLocation(winnerName);
             if (returnLoc != null && returnLoc.getWorld() != null) {
                 winner.teleport(returnLoc);
             }
             winner.sendMessage(ChatColor.GREEN + "You defeated " + deadPlayerName + "! Returned to your previous location.");
+        }
+    }
+
+    private void clearPendingRequestsFor(String playerName) {
+        pendingDuelRequests.remove(playerName);
+        duelRequestTimes.remove(playerName);
+
+        List<String> targetsToRemove = new ArrayList<String>();
+        for (Map.Entry<String, String> entry : pendingDuelRequests.entrySet()) {
+            if (entry.getValue().equalsIgnoreCase(playerName)) {
+                targetsToRemove.add(entry.getKey());
+            }
+        }
+        for (String targetKey : targetsToRemove) {
+            pendingDuelRequests.remove(targetKey);
+            duelRequestTimes.remove(targetKey);
         }
     }
 
