@@ -1,0 +1,10 @@
+name: DuelManager
+main: org.milkkit.DuelManager
+version: 1.0
+commands:
+  duel:
+    description: Duel requesting for players
+    usage: /duel
+  mapping:
+    description: add maps for duelling
+    usage: /mapping
