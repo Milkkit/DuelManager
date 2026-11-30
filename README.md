@@ -16,6 +16,7 @@ Releases: [Github](https://github.com/Milkkit/DuelManager/releases/tag/1.0)
 You can have jar file through GitHub releases or Bukkit Releases
 
 [GitHub Release](https://github.com/Milkkit/DuelManager/releases/tag/1.0-RELEASE)
+
 [Bukkit](https://dev.bukkit.org/projects/duelmanager)
 
 ## Dependencies (`libs/`)
