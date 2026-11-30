@@ -11,9 +11,9 @@ Bugs/Suggestions: [Discord](discord.gg/kt3Ap6gSU3)
 
 Releases: [Github](https://github.com/Milkkit/DuelManager/releases/tag/1.0)
 
-## Where can I get the jar file.
+## Where can I have the jar file.
 
-You can get jar file through GitHub releases or Bukkit Releases
+You can have jar file through GitHub releases or Bukkit Releases
 
 [GitHub Release](https://github.com/Milkkit/DuelManager/releases/tag/1.0-RELEASE)
 [Bukkit](https://dev.bukkit.org/projects/duelmanager)
