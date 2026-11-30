@@ -1,9 +1,22 @@
 # DuelManager
 A Duel Plugin for Minecraft b1.7.3 (CB-1060).
 
+[![CRAFTBUKKIT](https://img.shields.io/badge/CraftBukkit-1060-ea7233)]()
+[![LICENSE](https://img.shields.io/badge/License-GPLv3.0-blue)](https://github.com/Milkkit/DuelManager/blob/main/LICENSE)
+[![JAVA](https://img.shields.io/badge/Java-1.8-blue)](https://www.java.com/tr/)
+[![STARS](https://img.shields.io/github/stars/Milkkit/DuelManager)](https://github.com/Milkkit/DuelManager/)
+[![Release](https://img.shields.io/badge/Release-1.0-blue)](https://github.com/Milkkit/DuelManager/releases/tag/1.0-RELEASE)
+
 Bugs/Suggestions: [Discord](discord.gg/kt3Ap6gSU3)
 
 Releases: [Github](https://github.com/Milkkit/DuelManager/releases/tag/1.0)
+
+## Where can I get the jar file.
+
+You can get jar file through GitHub releases or Bukkit Releases
+
+[GitHub Release](https://github.com/Milkkit/DuelManager/releases/tag/1.0-RELEASE)
+[Bukkit](https://dev.bukkit.org/projects/duelmanager)
 
 ## Dependencies (`libs/`)
 
